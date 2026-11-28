@@ -16,7 +16,7 @@ steps:
     image: docker.io/alpine/git:latest
     commands:
       - echo "==> Syncing latest code from GitHub main..."
-      - git fetch https://github.com/edmaputra/ilmiya.git ${CI_COMMIT_BRANCH:-main}
+      - git fetch --depth=1 https://github.com/edmaputra/ilmiya.git ${CI_COMMIT_BRANCH:-main}
       - git reset --hard FETCH_HEAD
       - git submodule update --init --recursive || true
       - 'echo "==> Workspace updated to latest commit: $(git log -1 --oneline)"'
@@ -27,8 +27,8 @@ steps:
       - woodpecker-gradle-cache:/root/.gradle
     commands:
       - echo "==> Running integration and unit tests with JaCoCo code coverage..."
-      - export GRADLE_OPTS="-Dorg.gradle.jvmargs='-Xmx2048m -XX:+UseG1GC' -Dorg.gradle.workers.max=2"
-      - ./gradlew check jacocoAggregateReport --max-workers=2 --parallel --build-cache --no-daemon
+      - export GRADLE_OPTS="-Dorg.gradle.jvmargs='-Xmx1536m -XX:+UseSerialGC' -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=true -Dorg.gradle.caching=true -Dorg.gradle.configuration-cache=true"
+      - ./gradlew check jacocoAggregateReport --max-workers=2 --parallel --build-cache --configuration-cache --configuration-cache-problems=warn --no-daemon
       - echo "==> Verifying code coverage meets minimum threshold (80%)..."
       - |
         MIN_COV="80"
@@ -92,8 +92,8 @@ steps:
             cpu: 1000m
             memory: 1536Mi
           limits:
-            cpu: 4000m
-            memory: 3840Mi
+            cpu: 2500m
+            memory: 2560Mi
 
   - name: semgrep-scan
     image: k3d-dev-registry:5000/semgrep:latest
@@ -103,8 +103,7 @@ steps:
       - echo "==> Running Semgrep static security and code quality analysis..."
       - unset SEMGREP_IN_DOCKER || true
       - export SEMGREP_SRC_DIRECTORY=.
-      - semgrep scan --config=auto --sarif --output=semgrep.sarif . || true
-      - semgrep scan --config=auto --json --output=semgrep.json . || true
+      - semgrep scan --config=auto --json --output=semgrep.json --metrics=off --disable-version-check --timeout 30 --max-target-bytes 1048576 . || true
       - echo "==> Scan completed. Ingesting findings into OpenObserve stream 'semgrep'..."
       - |
         if [ -f semgrep.json ] && [ -s semgrep.json ]; then
@@ -122,8 +121,8 @@ steps:
             cpu: 200m
             memory: 256Mi
           limits:
-            cpu: 1000m
-            memory: 1024Mi
+            cpu: 750m
+            memory: 768Mi
 
   - name: build-and-push-kaniko
     image: k3d-dev-registry:5000/kaniko:debug
@@ -135,9 +134,9 @@ steps:
           --dockerfile=Dockerfile \
           --destination=k3d-dev-registry:5000/ilmiya-backend:${CI_PIPELINE_NUMBER:-1} \
           --destination=k3d-dev-registry:5000/ilmiya-backend:latest \
-          --cache=true --cache-copy-layers=true \
+          --cache=true --cache-copy-layers=true --use-new-run \
           --cache-repo=k3d-dev-registry:5000/kaniko-cache --cache-ttl=72h --compressed-caching=false \
-          --snapshot-mode=redo \
+          --snapshot-mode=time \
           --image-download-retry=3 \
           --image-fs-extract-retry=3 \
           --push-retry=3 \
@@ -150,8 +149,8 @@ steps:
             cpu: 500m
             memory: 1024Mi
           limits:
-            cpu: 2000m
-            memory: 3072Mi
+            cpu: 1500m
+            memory: 2048Mi
 
   - name: deploy-or-rollout
     image: k3d-dev-registry:5000/kubectl:latest
@@ -166,9 +165,9 @@ steps:
           rm -rf /tmp/ed-devops
           echo "[OK] Application manifests deployed."
         else
-          echo "==> Deployment found. Triggering rollout restart for ilmiya-backend..."
-          kubectl rollout restart deployment/ilmiya-backend
+          echo "==> Deployment found."
         fi
+      - kubectl set image deployment/ilmiya-backend ilmiya-backend=k3d-dev-registry:5000/ilmiya-backend:${CI_PIPELINE_NUMBER:-latest}
       - kubectl rollout status deployment/ilmiya-backend --timeout=180s
       - echo "[OK] Deployment rollout succeeded."
     backend_options:

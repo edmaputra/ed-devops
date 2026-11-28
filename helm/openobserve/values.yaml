@@ -3,10 +3,10 @@ fullnameOverride: "openobserve"
 image:
   oss:
     repository: k3d-dev-registry:5000/openobserve
-    tag: "latest"
+    tag: "v1.1.2"
   busybox:
     repository: k3d-dev-registry:5000/busybox
-    tag: "latest"
+    tag: "1.36"
   pullPolicy: IfNotPresent
 
 # Root user authentication (OpenObserve requires valid RFC TLD email: e.g. .com, .local)

@@ -30,8 +30,8 @@ spec:
       serviceAccountName: ilmiya-frontend
       containers:
         - name: ilmiya-frontend
-          image: ilmiya-frontend:latest
-          imagePullPolicy: Always
+          image: k3d-dev-registry:5000/ilmiya-frontend:latest
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
               name: http

@@ -210,32 +210,32 @@ seed-images:
 	@echo "=== Seeding required images into local registry ==="
 	@echo "--- Fluent Bit ---"
 	docker pull cr.fluentbit.io/fluent/fluent-bit:3.2
-	docker tag  cr.fluentbit.io/fluent/fluent-bit:3.2 localhost:5000/fluent-bit:latest
-	docker push $(DOCKER_PUSH_FLAGS) localhost:5000/fluent-bit:latest
+	docker tag  cr.fluentbit.io/fluent/fluent-bit:3.2 localhost:5000/fluent-bit:3.2
+	docker push $(DOCKER_PUSH_FLAGS) localhost:5000/fluent-bit:3.2
 
 	@echo "--- OpenObserve ---"
-	docker pull public.ecr.aws/zinclabs/openobserve:latest
-	docker tag  public.ecr.aws/zinclabs/openobserve:latest localhost:5000/openobserve:latest
-	docker push $(DOCKER_PUSH_FLAGS) localhost:5000/openobserve:latest
+	docker pull public.ecr.aws/zinclabs/openobserve:v1.1.2
+	docker tag  public.ecr.aws/zinclabs/openobserve:v1.1.2 localhost:5000/openobserve:v1.1.2
+	docker push $(DOCKER_PUSH_FLAGS) localhost:5000/openobserve:v1.1.2
 
 	@echo "--- BusyBox ---"
 	docker pull busybox:1.36
-	docker tag  busybox:1.36 localhost:5000/busybox:latest
-	docker push $(DOCKER_PUSH_FLAGS) localhost:5000/busybox:latest
+	docker tag  busybox:1.36 localhost:5000/busybox:1.36
+	docker push $(DOCKER_PUSH_FLAGS) localhost:5000/busybox:1.36
 
 	@echo "--- Gitea ---"
-	docker pull docker.io/gitea/gitea:latest
-	docker tag  docker.io/gitea/gitea:latest localhost:5000/gitea:latest
-	docker push $(DOCKER_PUSH_FLAGS) localhost:5000/gitea:latest
+	docker pull docker.io/gitea/gitea:28.4.0
+	docker tag  docker.io/gitea/gitea:28.4.0 localhost:5000/gitea:28.4.0
+	docker push $(DOCKER_PUSH_FLAGS) localhost:5000/gitea:28.4.0
 
 	@echo "--- Woodpecker CI Server & Agent ---"
 	docker pull docker.io/woodpeckerci/woodpecker-server:v3.2.0
-	docker tag  docker.io/woodpeckerci/woodpecker-server:v3.2.0 localhost:5000/woodpecker-server:latest
-	docker push $(DOCKER_PUSH_FLAGS) localhost:5000/woodpecker-server:latest
+	docker tag  docker.io/woodpeckerci/woodpecker-server:v3.2.0 localhost:5000/woodpecker-server:v3.2.0
+	docker push $(DOCKER_PUSH_FLAGS) localhost:5000/woodpecker-server:v3.2.0
 
 	docker pull docker.io/woodpeckerci/woodpecker-agent:v3.2.0
-	docker tag  docker.io/woodpeckerci/woodpecker-agent:v3.2.0 localhost:5000/woodpecker-agent:latest
-	docker push $(DOCKER_PUSH_FLAGS) localhost:5000/woodpecker-agent:latest
+	docker tag  docker.io/woodpeckerci/woodpecker-agent:v3.2.0 localhost:5000/woodpecker-agent:v3.2.0
+	docker push $(DOCKER_PUSH_FLAGS) localhost:5000/woodpecker-agent:v3.2.0
 
 	@echo "--- Semgrep ---"
 	docker pull docker.io/semgrep/semgrep:latest
@@ -268,16 +268,16 @@ preload-images: seed-images
 	@for img in \
 		docker.io/woodpeckerci/woodpecker-server:v3.2.0 \
 		docker.io/woodpeckerci/woodpecker-agent:v3.2.0 \
-		docker.io/gitea/gitea:latest \
+		docker.io/gitea/gitea:28.4.0 \
 		docker.io/hashicorp/vault:2.0.4 \
 		docker.io/hashicorp/vault-k8s:1.7.6 \
 		docker.io/hashicorp/consul:2.1.0 \
 		docker.io/hashicorp/consul-k8s-control-plane:2.1.0 \
 		docker.io/library/postgres:latest \
 		docker.io/curlimages/curl:8.23.0 \
-		k3d-dev-registry:5000/fluent-bit:latest \
-		k3d-dev-registry:5000/openobserve:latest \
-		k3d-dev-registry:5000/busybox:latest \
+		k3d-dev-registry:5000/fluent-bit:3.2 \
+		k3d-dev-registry:5000/openobserve:v1.1.2 \
+		k3d-dev-registry:5000/busybox:1.36 \
 		k3d-dev-registry:5000/semgrep:latest \
 		k3d-dev-registry:5000/eclipse-temurin:25-jdk \
 		k3d-dev-registry:5000/kaniko:debug \

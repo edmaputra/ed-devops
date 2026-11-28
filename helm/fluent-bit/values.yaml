@@ -1,6 +1,6 @@
 image:
   repository: k3d-dev-registry:5000/fluent-bit
-  tag: "latest"
+  tag: "3.2"
   pullPolicy: IfNotPresent
 
 # Enable daemonset for all nodes

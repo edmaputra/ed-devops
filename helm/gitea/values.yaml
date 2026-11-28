@@ -2,7 +2,7 @@ fullnameOverride: "gitea"
 
 image:
   repository: gitea/gitea
-  tag: latest
+  tag: "28.4.0"
   pullPolicy: IfNotPresent
 
 domain: "gitea.localhost"

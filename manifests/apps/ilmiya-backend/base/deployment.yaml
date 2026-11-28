@@ -28,8 +28,8 @@ spec:
       serviceAccountName: ilmiya-backend
       containers:
         - name: ilmiya-backend
-          image: ilmiya-backend:latest
-          imagePullPolicy: Always
+          image: k3d-dev-registry:5000/ilmiya-backend:latest
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
               name: http

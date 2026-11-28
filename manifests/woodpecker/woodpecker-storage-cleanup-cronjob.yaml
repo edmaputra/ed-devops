@@ -20,6 +20,7 @@ spec:
             app.kubernetes.io/name: woodpecker-storage-cleanup
         spec:
           restartPolicy: OnFailure
+          serviceAccountName: woodpecker-storage-cleanup
           containers:
             - name: storage-cleaner
               image: docker.io/curlimages/curl:8.23.0
@@ -70,7 +71,72 @@ spec:
                   echo "=================================================================="
                   echo " Storage cleanup completed successfully."
                   echo "=================================================================="
+            - name: pvc-cleaner
+              image: k3d-dev-registry:5000/kubectl:latest
+              imagePullPolicy: IfNotPresent
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 250m
+                  memory: 128Mi
+              command:
+                - "/bin/sh"
+                - "-c"
+                - |
+                  set -e
+                  echo "==> Pruning leaked Woodpecker pipeline PVCs (wp-*)..."
+                  mounted_claims="$(kubectl get pods -A -o jsonpath='{range .items[*]}{range .spec.volumes[*]}{.persistentVolumeClaim.claimName}{"\n"}{end}{end}')"
+                  for pvc in $(kubectl get pvc -o name | grep '/wp-' || true); do
+                    pvc_name="${pvc#persistentvolumeclaim/}"
+                    created="$(kubectl get "$pvc" -o jsonpath='{.metadata.creationTimestamp}')"
+                    age_seconds=$(( $(date +%s) - $(date -d "$created" +%s) ))
+                    if [ "$age_seconds" -lt 7200 ]; then
+                      continue
+                    fi
+                    if echo "$mounted_claims" | grep -Fxq "$pvc_name"; then
+                      echo "Keeping mounted PVC: $pvc_name"
+                    else
+                      echo "Deleting orphaned PVC: $pvc_name"
+                      kubectl delete "$pvc" --ignore-not-found
+                    fi
+                  done
+                  echo "PVC cleanup complete."
           volumes:
             - name: podman-sock
               hostPath:
                 path: /run/podman/podman.sock
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: woodpecker-storage-cleanup
+  namespace: default
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: woodpecker-storage-cleanup
+  namespace: default
+rules:
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["get", "list", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: woodpecker-storage-cleanup
+  namespace: default
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: woodpecker-storage-cleanup
+subjects:
+  - kind: ServiceAccount
+    name: woodpecker-storage-cleanup
+    namespace: default

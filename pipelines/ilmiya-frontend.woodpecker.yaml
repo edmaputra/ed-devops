@@ -18,7 +18,7 @@ steps:
       - woodpecker-flutter-cache:/root/.pub-cache
     commands:
       - echo "==> Syncing latest code from GitHub main..."
-      - git fetch https://github.com/edmaputra/ilmiya-frontend.git ${CI_COMMIT_BRANCH:-main}
+      - git fetch --depth=1 https://github.com/edmaputra/ilmiya-frontend.git ${CI_COMMIT_BRANCH:-main}
       - git reset --hard FETCH_HEAD
       - git submodule update --init --recursive || true
       - 'echo "==> Building commit: $(git log -1 --oneline)"'
@@ -65,9 +65,9 @@ steps:
           --dockerfile=Dockerfile.prod \
           --destination=k3d-dev-registry:5000/ilmiya-frontend:${CI_PIPELINE_NUMBER:-1} \
           --destination=k3d-dev-registry:5000/ilmiya-frontend:latest \
-          --cache=true --cache-run-layers=true \
+          --cache=true --cache-run-layers=true --use-new-run \
           --cache-repo=k3d-dev-registry:5000/kaniko-cache --cache-ttl=72h --compressed-caching=false \
-          --snapshot-mode=redo \
+          --snapshot-mode=time \
           --image-download-retry=3 \
           --image-fs-extract-retry=3 \
           --push-retry=3 \
@@ -80,8 +80,8 @@ steps:
             cpu: 200m
             memory: 256Mi
           limits:
-            cpu: 1000m
-            memory: 1024Mi
+            cpu: 750m
+            memory: 768Mi
 
   - name: deploy-or-rollout
     image: k3d-dev-registry:5000/kubectl:latest
@@ -96,9 +96,9 @@ steps:
           rm -rf /tmp/ed-devops
           echo "[OK] Application manifests deployed."
         else
-          echo "==> Deployment found. Triggering rollout restart for ilmiya-frontend..."
-          kubectl rollout restart deployment/ilmiya-frontend
+          echo "==> Deployment found."
         fi
+      - kubectl set image deployment/ilmiya-frontend ilmiya-frontend=k3d-dev-registry:5000/ilmiya-frontend:${CI_PIPELINE_NUMBER:-latest}
       - kubectl rollout status deployment/ilmiya-frontend --timeout=180s
       - echo "[OK] Deployment rollout succeeded."
     backend_options:
