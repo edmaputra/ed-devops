@@ -128,6 +128,10 @@ steps:
     image: k3d-dev-registry:5000/kaniko:debug
     commands:
       - echo "==> Building and pushing container image via Kaniko..."
+      - echo 'Patching Dockerfile to disable Kotlin compiler daemon (avoids kaniko snapshot race on transient *.run lockfile)'
+      - sed -i 's|--no-daemon$|--no-daemon -Dkotlin.compiler.execution.strategy=in-process|' Dockerfile
+      - sed -i 's|-Dkotlin.compiler.execution.strategy=in-process$|-Dkotlin.compiler.execution.strategy=in-process; rm -rf /root/.kotlin/daemon|' Dockerfile
+      - grep -n "bootJar" Dockerfile || true
       - |
         /kaniko/executor \
           --context=dir://. \
