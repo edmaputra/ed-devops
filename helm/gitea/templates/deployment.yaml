@@ -58,6 +58,12 @@ spec:
               value: "false"
             - name: GITEA__security__ALLOWED_HOST_LIST
               value: "loopback,private,external"
+            - name: GITEA__actions__ENABLED
+              value: "false"
+            - name: GITEA__cron__ENABLED
+              value: "false"
+            - name: GITEA__log__LEVEL
+              value: "warn"
             - name: GITEA_ADMIN_USERNAME
               value: {{ .Values.admin.username | quote }}
             - name: GITEA_ADMIN_PASSWORD

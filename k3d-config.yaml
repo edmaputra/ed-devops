@@ -29,3 +29,9 @@ options:
       - arg: "--kubelet-arg=feature-gates=KubeletInUserNamespace=true"
         nodeFilters:
           - server:0
+      - arg: "--kubelet-arg=container-log-max-size=10Mi"
+        nodeFilters:
+          - server:0
+      - arg: "--kubelet-arg=container-log-max-files=2"
+        nodeFilters:
+          - server:0

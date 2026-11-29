@@ -81,7 +81,10 @@ spec:
                 fi
                 /docker-entrypoint-initdb.d/01-init-app-databases.sh || true
               ) &
-              exec docker-entrypoint.sh postgres
+              exec docker-entrypoint.sh postgres \
+                -c shared_buffers=256MB \
+                -c max_connections=50 \
+                -c work_mem=4MB
           startupProbe:
             exec:
               command:
