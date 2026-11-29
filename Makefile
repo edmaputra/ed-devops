@@ -1,4 +1,4 @@
-.PHONY: help status start stop cluster-up cluster-down seed-images preload-images deploy-vault deploy-consul deploy-postgres setup-vault-secrets setup-consul-config deploy-gitea deploy-woodpecker deploy-woodpecker-rbac setup-gitea-woodpecker sync-repos deploy-openobserve deploy-fluent-bit setup-openobserve-dashboards deploy-ingress deploy-all deploy-apps urls generate-certs create-tls-secret cleanup-storage deploy-cleanup-cronjob healthcheck lint worktree setup-macos
+.PHONY: help status start stop cluster-up cluster-down seed-images preload-images deploy-vault deploy-consul deploy-postgres setup-vault-secrets setup-consul-config deploy-gitea deploy-woodpecker deploy-woodpecker-rbac setup-gitea-woodpecker sync-repos deploy-openobserve deploy-fluent-bit setup-openobserve-dashboards setup-openobserve-retention deploy-ingress deploy-all deploy-apps urls generate-certs create-tls-secret cleanup-storage deploy-cleanup-cronjob healthcheck lint worktree setup-macos
 
 # ---------------------------------------------------------------------------
 # Detect OS and set the correct k3d config and container socket.
@@ -44,6 +44,7 @@ help:
 	@echo "  make deploy-openobserve  - Deploy or upgrade OpenObserve via Helm"
 	@echo "  make deploy-fluent-bit   - Deploy or upgrade Fluent Bit log shipper via Helm"
 	@echo "  make setup-openobserve-dashboards - Provision initial OpenObserve metrics & log dashboards"
+	@echo "  make setup-openobserve-retention - Apply OpenObserve stream retention (logs 3d, metrics 14d)"
 	@echo "  make deploy-ingress      - Apply local Ingress configuration"
 	@echo "  make cleanup-storage     - Prune dangling/unused images, volumes, and stopped containers"
 	@echo "  make deploy-cleanup-cronjob - Deploy scheduled autonomous storage cleanup CronJob to k8s"
@@ -128,6 +129,9 @@ deploy-fluent-bit:
 setup-openobserve-dashboards:
 	./scripts/setup-openobserve-dashboards.sh
 
+setup-openobserve-retention:
+	./scripts/setup-openobserve-retention.sh
+
 deploy-ingress:
 	kubectl apply -f manifests/ingress/local-ingress.yaml
 
@@ -150,7 +154,7 @@ lint:
 worktree:
 	./scripts/worktree-helper.sh $(BRANCH) $(TARGET_DIR)
 
-deploy-all: create-tls-secret deploy-ingress deploy-vault deploy-consul deploy-postgres setup-vault-secrets setup-consul-config deploy-gitea deploy-woodpecker-rbac setup-gitea-woodpecker deploy-woodpecker deploy-openobserve deploy-fluent-bit setup-openobserve-dashboards deploy-cleanup-cronjob
+deploy-all: create-tls-secret deploy-ingress deploy-vault deploy-consul deploy-postgres setup-vault-secrets setup-consul-config deploy-gitea deploy-woodpecker-rbac setup-gitea-woodpecker deploy-woodpecker deploy-openobserve deploy-fluent-bit setup-openobserve-dashboards setup-openobserve-retention deploy-cleanup-cronjob
 
 deploy-apps:
 	kubectl apply -k manifests/apps/ilmiya-backend
