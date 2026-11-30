@@ -229,12 +229,12 @@ seed-images:
 	docker push $(DOCKER_PUSH_FLAGS) localhost:5000/gitea:latest
 
 	@echo "--- Woodpecker CI Server & Agent ---"
-	docker pull docker.io/woodpeckerci/woodpecker-server:v3.2.0
-	docker tag  docker.io/woodpeckerci/woodpecker-server:v3.2.0 localhost:5000/woodpecker-server:latest
+	docker pull docker.io/woodpeckerci/woodpecker-server:v3.21.0
+	docker tag  docker.io/woodpeckerci/woodpecker-server:v3.21.0 localhost:5000/woodpecker-server:latest
 	docker push $(DOCKER_PUSH_FLAGS) localhost:5000/woodpecker-server:latest
 
-	docker pull docker.io/woodpeckerci/woodpecker-agent:v3.2.0
-	docker tag  docker.io/woodpeckerci/woodpecker-agent:v3.2.0 localhost:5000/woodpecker-agent:latest
+	docker pull docker.io/woodpeckerci/woodpecker-agent:v3.21.0
+	docker tag  docker.io/woodpeckerci/woodpecker-agent:v3.21.0 localhost:5000/woodpecker-agent:latest
 	docker push $(DOCKER_PUSH_FLAGS) localhost:5000/woodpecker-agent:latest
 
 	@echo "--- Semgrep ---"
@@ -266,8 +266,8 @@ seed-images:
 preload-images: seed-images
 	@echo "=== Pre-pulling platform images into k3d cluster containerd cache ==="
 	@for img in \
-		docker.io/woodpeckerci/woodpecker-server:v3.2.0 \
-		docker.io/woodpeckerci/woodpecker-agent:v3.2.0 \
+		docker.io/woodpeckerci/woodpecker-server:v3.21.0 \
+		docker.io/woodpeckerci/woodpecker-agent:v3.21.0 \
 		docker.io/gitea/gitea:latest \
 		docker.io/hashicorp/vault:2.0.4 \
 		docker.io/hashicorp/vault-k8s:1.7.6 \

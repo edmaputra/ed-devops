@@ -1,4 +1,4 @@
-# Local DevOps Lab (k3d + Woodpecker CI + Gitea + Vault + Consul + PostgreSQL + OpenObserve)
+1# Local DevOps Lab (k3d + Woodpecker CI + Gitea + Vault + Consul + PostgreSQL + OpenObserve)
 
 Runs on **Linux** (Rootless Podman) and **macOS** (OrbStack). Sets up a complete local Kubernetes DevOps platform containing:
 

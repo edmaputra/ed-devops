@@ -64,15 +64,15 @@ if [[ -z "${CLIENT_ID}" ]]; then
       ],
       \"confidential_client\": true
     }")
-  CLIENT_ID=$(echo "${NEW_APP}" | jq -r '.client_id')
-  CLIENT_SECRET=$(echo "${NEW_APP}" | jq -r '.client_secret')
+  CLIENT_ID=$(echo "${NEW_APP}" | jq -r '.client_id // empty' 2>/dev/null || true)
+  CLIENT_SECRET=$(echo "${NEW_APP}" | jq -r '.client_secret // empty' 2>/dev/null || true)
 else
   echo "Found existing Woodpecker CI OAuth2 application (client_id: ${CLIENT_ID})."
   # Fetch existing secret if secret exists in k8s
   CLIENT_SECRET=$(kubectl get secret woodpecker-gitea-oauth -o jsonpath='{.data.WOODPECKER_GITEA_SECRET}' 2>/dev/null | base64 -d || true)
   if [[ -z "${CLIENT_SECRET}" ]]; then
     # Recreate OAuth app to get secret
-    APP_ID=$(echo "${OAUTH_APPS}" | jq -r '.[] | select(.name=="Woodpecker CI") | .id')
+    APP_ID=$(echo "${OAUTH_APPS}" | jq -r '.[] | select(.name=="Woodpecker CI") | .id' 2>/dev/null || true)
     curl -k -s -X DELETE "${GITEA_URL}/api/v1/user/applications/oauth2/${APP_ID}" -u "${GITEA_USER}:${GITEA_PASS}" >/dev/null 2>&1 || true
     NEW_APP=$(curl -k -s -X POST "${GITEA_URL}/api/v1/user/applications/oauth2" \
       -u "${GITEA_USER}:${GITEA_PASS}" \
@@ -84,8 +84,8 @@ else
         ],
         \"confidential_client\": true
       }")
-    CLIENT_ID=$(echo "${NEW_APP}" | jq -r '.client_id')
-    CLIENT_SECRET=$(echo "${NEW_APP}" | jq -r '.client_secret')
+    CLIENT_ID=$(echo "${NEW_APP}" | jq -r '.client_id // empty' 2>/dev/null || true)
+    CLIENT_SECRET=$(echo "${NEW_APP}" | jq -r '.client_secret // empty' 2>/dev/null || true)
   fi
 fi
 
@@ -126,7 +126,7 @@ seed_repo() {
   local gitmodules_check
   gitmodules_check=$(curl -k -s -u "${GITEA_USER}:${GITEA_PASS}" "${GITEA_URL}/api/v1/repos/${GITEA_USER}/${repo_name}/contents/.gitmodules")
   local gm_sha
-  gm_sha=$(echo "${gitmodules_check}" | jq -r '.sha // empty')
+  gm_sha=$(echo "${gitmodules_check}" | jq -r '.sha // empty' 2>/dev/null || true)
   if [[ -n "${gm_sha}" ]]; then
     local gm_content
     gm_content=$(echo "${gitmodules_check}" | jq -r '.content // empty' | tr -d '\n' | base64 -d 2>/dev/null || true)
@@ -153,7 +153,7 @@ seed_repo() {
   local dockerfile_check
   dockerfile_check=$(curl -k -s -u "${GITEA_USER}:${GITEA_PASS}" "${GITEA_URL}/api/v1/repos/${GITEA_USER}/${repo_name}/contents/Dockerfile")
   local df_sha
-  df_sha=$(echo "${dockerfile_check}" | jq -r '.sha // empty')
+  df_sha=$(echo "${dockerfile_check}" | jq -r '.sha // empty' 2>/dev/null || true)
   if [[ -n "${df_sha}" ]]; then
     local df_content
     df_content=$(echo "${dockerfile_check}" | jq -r '.content // empty' | tr -d '\n' | base64 -d 2>/dev/null || true)
@@ -185,7 +185,7 @@ seed_repo() {
     local file_check
     file_check=$(curl -k -s -u "${GITEA_USER}:${GITEA_PASS}" "${GITEA_URL}/api/v1/repos/${GITEA_USER}/${repo_name}/contents/.woodpecker.yaml")
     local sha
-    sha=$(echo "${file_check}" | jq -r '.sha // empty')
+    sha=$(echo "${file_check}" | jq -r '.sha // empty' 2>/dev/null || true)
 
     if [[ -z "${sha}" ]]; then
       echo "Creating .woodpecker.yaml in ${repo_name}..."

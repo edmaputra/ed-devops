@@ -26,6 +26,34 @@ volumes:
 options:
   k3s:
     extraArgs:
+      # Rootless Podman k3d: keep the KubeletInUserNamespace feature gate.
       - arg: "--kubelet-arg=feature-gates=KubeletInUserNamespace=true"
+        nodeFilters:
+          - server:0
+      # ---- low-spec tunings (16Gi / 4C host) ----
+      # Cap per-container log size/files: prevents a chatty pod (e.g. Fluent Bit)
+      # from filling nodefs with /var/log/pods/*.log.
+      - arg: "--kubelet-arg=container-log-max-size=10Mi"
+        nodeFilters:
+          - server:0
+      - arg: "--kubelet-arg=container-log-max-files=2"
+        nodeFilters:
+          - server:0
+      # Evict promptly before the node OOMs under CI bursts.
+      - arg: "--kubelet-arg=eviction-hard=memory.available<1Gi,nodefs.available<10%,nodefs.inodesFree<5%"
+        nodeFilters:
+          - server:0
+      # Image GC: keep disk lean (the box earlier ran 78 images -> 20).
+      - arg: "--kubelet-arg=image-gc-high-threshold=80"
+        nodeFilters:
+          - server:0
+      - arg: "--kubelet-arg=image-gc-low-threshold=60"
+        nodeFilters:
+          - server:0
+      # Reserve host CPU/RAM for the OS + k3s itself, so pods won't starve the box.
+      - arg: "--kubelet-arg=system-reserved=cpu=500m,memory=1Gi"
+        nodeFilters:
+          - server:0
+      - arg: "--kubelet-arg=kube-reserved=cpu=500m,memory=512Mi"
         nodeFilters:
           - server:0
