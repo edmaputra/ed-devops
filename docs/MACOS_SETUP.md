@@ -80,15 +80,18 @@ sudo dscacheutil -flushcache && sudo killall -HUP mDNSResponder
 
 ## 3. Cluster Architecture Differences on macOS
 
-The macOS k3d cluster config (`k3d-config.macos.yaml`) differs from the Linux one in two key ways:
+The macOS k3d cluster config (`k3d-config.macos.yaml`) differs from the Linux one in three key ways:
 
 ### 3.1: No Podman Socket Mount
-Linux mounts the Podman socket into the k3d node so Jenkins build agents can run containers for Testcontainers. On macOS with OrbStack:
+Linux mounts the Podman socket into the k3d node so Woodpecker build agents can run containers for Testcontainers. On macOS with OrbStack:
 - The OrbStack socket is a macOS filesystem socket — it **cannot be bind-mounted** into k3d container nodes directly.
-- Jenkins agents that need Testcontainers use a **`docker:dind` sidecar** in the agent pod spec instead.
+- Woodpecker agents that need Testcontainers use a **`docker:dind` sidecar** in the agent pod spec instead.
 
 ### 3.2: No `KubeletInUserNamespace` Feature Gate
 The Linux config includes `--kubelet-arg=feature-gates=KubeletInUserNamespace=true` to support rootless Podman. Under OrbStack, containers run as root inside the VM, so this is not needed.
+
+### 3.3: No Low-Spec Kubelet Tuning
+The Linux config also carries log caps, early eviction, image GC thresholds, and 1.5 GiB of reserved CPU/memory for a 16 GiB host. The M4 Pro has enough memory and disk that these caps only reduce capacity, so `k3d-config.macos.yaml` keeps the safe defaults. Do not copy the Linux `--kubelet-arg` block onto the Mac. See [PERFORMANCE_TUNING.md](PERFORMANCE_TUNING.md).
 
 ---
 
@@ -131,31 +134,35 @@ helm repo update
 
 ---
 
-## 6. Testcontainers in Jenkins Agent Pods (macOS)
+## 6. Testcontainers in Woodpecker Agent Pods (macOS)
 
-Since the OrbStack socket cannot be bind-mounted into k3d nodes, use the `docker:dind` sidecar pattern in the pipeline's `podTemplate`:
+Since the OrbStack socket cannot be bind-mounted into k3d nodes, use the `docker:dind` sidecar pattern in the pipeline step's `backend_options`:
 
-```groovy
-podTemplate(containers: [
-  containerTemplate(
-    name: 'gradle',
-    image: 'gradle:jdk25',
-    env: [
-      envVar(key: 'DOCKER_HOST',              value: 'tcp://localhost:2375'),
-      envVar(key: 'DOCKER_TLS_VERIFY',        value: '0'),
-      envVar(key: 'TESTCONTAINERS_HOST_OVERRIDE', value: 'localhost'),
-    ]
-  ),
-  containerTemplate(
-    name: 'dind',
-    image: 'docker:dind',
-    privileged: true,
-    env: [envVar(key: 'DOCKER_TLS_CERTDIR', value: '')]
-  ),
-]) { ... }
+```yaml
+steps:
+  - name: test
+    image: gradle:jdk25
+    commands:
+      - ./gradlew test
+    environment:
+      DOCKER_HOST: tcp://localhost:2375
+      DOCKER_TLS_VERIFY: "0"
+      TESTCONTAINERS_HOST_OVERRIDE: localhost
+    backend_options:
+      kubernetes:
+        podSpecPatch:
+          containers:
+            - name: test
+            - name: dind
+              image: docker:dind
+              securityContext:
+                privileged: true
+              env:
+                - name: DOCKER_TLS_CERTDIR
+                  value: ""
 ```
 
-This is already the documented pattern in the main `SETUP_GUIDE.md` §4 and works identically on both Linux and macOS.
+This mirrors the pattern in the main `SETUP_GUIDE.md` §4 and works identically on both Linux and macOS.
 
 ---
 

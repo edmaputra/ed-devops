@@ -129,6 +129,9 @@ steps:
     image: k3d-dev-registry:5000/kaniko:debug
     commands:
       - echo "==> Building and pushing container image via Kaniko..."
+      - echo 'Patching Dockerfile to disable Kotlin compiler daemon (avoids kaniko snapshot race on transient *.run lockfile)'
+      - sed -i 's|./gradlew :ilmiya-app:bootJar -x test --no-daemon|./gradlew :ilmiya-app:bootJar -x test --no-daemon -Pkotlin.compiler.execution.strategy=in-process; rm -rf /root/.kotlin/daemon|' Dockerfile
+      - grep -n "bootJar" Dockerfile || true
       - |
         /kaniko/executor \
           --context=dir://. \
@@ -169,7 +172,7 @@ steps:
           echo "==> Deployment found. Triggering rollout restart for ilmiya-backend..."
           kubectl rollout restart deployment/ilmiya-backend
         fi
-      - kubectl rollout status deployment/ilmiya-backend --timeout=180s
+      - kubectl rollout status deployment/ilmiya-backend --timeout=300s
       - echo "[OK] Deployment rollout succeeded."
     backend_options:
       kubernetes:

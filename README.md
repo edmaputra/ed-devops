@@ -4,7 +4,7 @@ Runs on **Linux** (Rootless Podman) and **macOS** (OrbStack). Sets up a complete
 
 - **k3d (k3s in Docker/Podman)** with built-in Traefik Ingress Controller
 - **Local Container Registry** (`localhost:5000` from host, `k3d-dev-registry:5000` from cluster)
-- **Woodpecker CI/CD** with dynamic Kubernetes Pod agents and Kaniko builders
+- **Woodpecker CI/CD** (`v3.21.0`) with dynamic Kubernetes Pod agents and Kaniko builders
 - **Gitea Git Forge** for self-hosted Git repository hosting, webhooks, and OAuth2
 - **OpenObserve** for cloud-native unified observability (logs, metrics, traces, and dashboards)
 - **PostgreSQL Latest** database service with automatic application user/database initialization
@@ -57,6 +57,9 @@ export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/podman/podman.sock"
 
 # Step 2 — Install CLI tools (kubectl, helm, k3d, mkcert)
 #           Follow docs/SETUP_GUIDE.md §3 for binary installation steps.
+
+# Step 2b — (Low-spec hosts) tune zram, swap and thermal management
+sudo ./scripts/host-tuning.sh
 
 # Step 3 — Add Helm repositories
 helm repo add hashicorp   https://helm.releases.hashicorp.com
@@ -124,7 +127,32 @@ All services run on **standard ports (80 / 443)** with **valid local TLS certifi
 
 - [Complete Linux Setup Guide](docs/SETUP_GUIDE.md)
 - [macOS Setup Guide (OrbStack)](docs/MACOS_SETUP.md)
+- [Performance & Resource Tuning](docs/PERFORMANCE_TUNING.md)
 - [Features and Strategic Roadmap](docs/FEATURES_AND_ROADMAP.md)
+
+---
+
+## Performance & Resource Tuning
+
+The platform is sized for a single k3d node on a 16 GiB laptop. Tuning is split
+so that only the Linux config carries the aggressive values:
+
+| Layer | Low-spec Linux | macOS |
+| :--- | :--- | :--- |
+| **Kubelet** (`k3d-config.yaml`) | Log caps, eviction at 1 GiB free, image GC 80/60, 1.5 GiB reserved | Safe defaults (`k3d-config.macos.yaml`) |
+| **Host** | zram + swappiness + thermald via `sudo ./scripts/host-tuning.sh` | Not applied |
+| **CI** | Kaniko `--snapshot-mode=redo`, 300s rollout timeout, Kotlin in-process | Same pipelines |
+
+Verify the kubelet flags are live:
+
+```bash
+podman exec k3d-dev-cluster-server-0 tr '\0' '\n' < /proc/1/cmdline | grep kubelet-arg
+kubectl get node k3d-dev-cluster-server-0 -o jsonpath='{.status.allocatable}'
+```
+
+See [docs/PERFORMANCE_TUNING.md](docs/PERFORMANCE_TUNING.md) for every knob,
+the deferred service-level caps, and the cold-start and node-flapping
+troubleshooting notes.
 
 ---
 
