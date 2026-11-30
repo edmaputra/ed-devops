@@ -49,6 +49,7 @@ graph TD
 | **Secret Management** | Vault KV-v2 + K8s Auth Injector | Vault Auto-rotation & Dynamic DB Credentials | ✅ Implemented |
 | **Observability** | OpenObserve + Fluent Bit (Cluster Logs & Metrics) | Spring Boot Micrometer Dashboards & Alert Rules | ✅ Implemented |
 | **Storage Lifecycle** | Autonomous Build & Image Cleanup CronJob | Autonomous Cleanup + Metrics Alerting | ✅ Implemented |
+| **Resource Footprint** | Low-spec kubelet profile (log caps, eviction, image GC, 1.5 GiB reserved) + host zram | Adaptive profiles per machine class | ✅ Implemented |
 | **Developer Experience** | Healthcheck (`make healthcheck`), Lint (`make lint`), Worktrees (`make worktree`) | One-click local disaster recovery drill | ✅ Implemented |
 
 ---
@@ -60,7 +61,7 @@ graph TD
 **Status**: ✅ **Completed**
 
 1. **Kaniko Remote Layer Caching** (✅ Completed):
-   - Enabled `--cache=true` and `--cache-repo=k3d-dev-registry:5000/kaniko-cache` in Jenkins pipelines with `ENABLE_CACHE` toggle.
+   - Enabled `--cache=true` and `--cache-repo=k3d-dev-registry:5000/kaniko-cache` in Woodpecker pipelines with `--cache=true`.
    - Cache intermediate Dockerfile layers directly inside the local registry.
    - Accelerates container build times by 5x to 10x for recurring commits.
 2. **Persistent Volume Caching for Frontend & Backend** (✅ Completed):
@@ -69,7 +70,7 @@ graph TD
    - Eliminates re-downloading Flutter and Gradle dependencies across clean builds.
 3. **JUnit Test Report Analytics** (✅ Completed):
    - Integrated `junit testResults: '**/build/test-results/test/*.xml'` into backend deployment pipeline.
-   - Exposes test execution trends, pass/fail ratios, and failure stack traces directly on the Jenkins dashboard.
+   - Exposes test execution trends, pass/fail ratios, and failure stack traces directly in the Woodpecker pipeline view.
 
 ---
 
@@ -81,7 +82,7 @@ graph TD
    - Automated script `scripts/healthcheck.sh` that validates:
      - Kubernetes cluster and node readiness
      - Ingress routes and TLS certificates (`*.localhost`)
-     - System APIs: Vault (unsealed), Consul (leader elected), OpenObserve (`ok`), Jenkins (HTTP 200), ArgoCD (HTTP 200)
+     - System APIs: Vault (unsealed), Consul (leader elected), OpenObserve (`ok`), Woodpecker (HTTP 200), Gitea (HTTP 200)
      - Application Ingress & Spring Boot Actuator status
      - PostgreSQL database ping and user connections
      - Pod health & abnormal restart detection across all namespaces
@@ -125,10 +126,10 @@ graph TD
    - Refactored `manifests/apps/ilmiya-backend` and `manifests/apps/ilmiya-frontend` from monolithic manifests to structured Kustomize bases (`base/`) and environment overlays (`overlays/local/`).
    - Split manifests into standard resources (`deployment.yaml`, `service.yaml`, `serviceaccount.yaml`, `kustomization.yaml`).
    - Standardized resource limits, health probes, labels, and image tag overrides.
-2. **ArgoCD Image Updater & Automated Synchronization** (✅ Completed):
-   - Configured and deployed ArgoCD Image Updater (`helm/argocd-image-updater/values.yaml` and `make deploy-argocd-image-updater`) tracking registry `k3d-dev-registry:5000`.
-   - Annotated ArgoCD Applications (`manifests/argocd/applications.yaml`) with `image-list`, `update-strategy: latest`, and `write-back-method: argocd`.
-   - Eliminates imperative `kubectl rollout restart` calls, enabling automatic detection and zero-touch continuous deployment upon registry image push.
+2. **Continuous Delivery Rollout** (✅ Completed):
+   - The Woodpecker deploy step runs `kubectl rollout restart` and `kubectl rollout status --timeout=300s` for the application deployment after Kaniko pushes the image.
+   - The 300s timeout covers a cold image pull plus JVM start on the low-spec host; 180s was shorter than a real cold start.
+   - ArgoCD and ArgoCD Image Updater were evaluated but are not part of the current stack; delivery is pipeline-driven.
 3. **CI/CD & Lint Integration** (✅ Completed):
    - Integrated Kustomize package dry-run validation into platform static analysis (`scripts/lint.sh`, `make lint`).
    - Updated `Makefile` targets (`deploy-apps`, `deploy-argocd-image-updater`, `seed-images`, `preload-images`) supporting the new manifest structure.
@@ -143,3 +144,28 @@ graph TD
    - Support automated restore verification drills.
 2. **Database Migration Pre-Flight Checks**:
    - Add automated Flyway/Liquibase schema validation in CI pipelines before triggering application rollouts.
+
+---
+
+## 6. Low-Spec Performance Profile (✅ Completed)
+
+**Objective**: Run the full platform on a 16 GiB, four-core, thermally limited Linux laptop without OOM churn or disk saturation.
+
+1. **Kubelet Resource Bounds** (✅ Completed):
+   - `container-log-max-size=10Mi` and `container-log-max-files=2` bound `/var/log/pods` growth.
+   - `eviction-hard` at `memory.available<1Gi`, `nodefs.available<10%`, `nodefs.inodesFree<5%`.
+   - Image GC at 80/60 percent keeps the node disk lean.
+   - `system-reserved` (500m / 1Gi) and `kube-reserved` (500m / 512Mi) keep ~1.5 GiB for the OS and k3s.
+   - Applied only in `k3d-config.yaml`; the macOS config keeps safe defaults.
+2. **Host Tuning** (✅ Completed):
+   - `scripts/host-tuning.sh` configures zram (lz4, half of RAM capped at 8 GiB), zram-appropriate swappiness, and thermald.
+3. **CI Stability on Slow Hardware** (✅ Completed):
+   - Backend Kaniko build disables the Kotlin compiler daemon (`-Pkotlin.compiler.execution.strategy=in-process`) and clears `/root/.kotlin/daemon`, fixing the snapshot race that failed the build with exit 1.
+   - Deploy steps use a 300s rollout timeout.
+   - Woodpecker server and agent are pinned to `v3.21.0` in both the Helm values and the image seeding targets.
+4. **Deferred Service-Level Caps** (⚪ Planned):
+   - PostgreSQL `shared_buffers=256MB`, `max_connections=50`.
+   - OpenObserve retention: logs 3 days, metrics 14 days.
+   - Gitea actions and cron disabled.
+   - Woodpecker `MAX_WORKFLOWS=1` with a 3 GiB ceiling.
+   - Tracked on the `wip/perf-tuning` branch and documented in [PERFORMANCE_TUNING.md](PERFORMANCE_TUNING.md) §4.

@@ -1,6 +1,6 @@
 # Complete Step-by-Step Setup Guide: Local Kubernetes DevOps Laboratory
 
-This guide explains in detail how the entire local DevOps platform is architected and built from scratch using **k3d**, **Rootless Podman**, **Jenkins**, **ArgoCD**, **PostgreSQL**, **HashiCorp Vault**, **HashiCorp Consul**, **mkcert Local TLS**, and **Traefik Ingress**.
+This guide explains in detail how the entire local DevOps platform is architected and built from scratch using **k3d**, **Rootless Podman**, **Woodpecker CI**, **PostgreSQL**, **HashiCorp Vault**, **HashiCorp Consul**, **mkcert Local TLS**, and **Traefik Ingress**.
 
 ---
 
@@ -25,11 +25,9 @@ graph TD
                 
                 Apps -->|Database Connection| Postgres
                 
-                Jenkins -.->|Dynamic agent pods via Kaniko| K8sAgents[Kubernetes Build Agents]
+                Woodpecker -.->|Dynamic agent pods via Kaniko| K8sAgents[Kubernetes Build Agents]
                 K8sAgents -.->|Push Images| Reg
-                
-                ArgoCD -.->|Sync & Reconcile Manifests| Apps
-                ArgoCD -.->|Sync & Reconcile| Postgres
+                Woodpecker -->|Rollout after build| Apps
                 VaultInjector[Vault Agent Injector] -.->|Injects Secrets| Apps
             end
         end
@@ -41,7 +39,7 @@ graph TD
 2. **Zero-Warning Local TLS (`mkcert`)**: Root CA installed in system and browser NSS trust stores, generating valid certificates with explicit SANs for `*.localhost`.
 3. **Decoupled Platform Architecture**: The platform provides foundational infrastructure (Kubernetes, Ingress, CI/CD, Secrets, Service Mesh) while individual application repositories manage their own builds and deployments.
 4. **Rootless Podman Compatibility**: 100% daemonless, rootless container execution with cgroup v2 delegation and unprivileged port access.
-5. **In-Cluster Dynamic Builds**: Jenkins uses ephemeral Kubernetes Pods running **Kaniko** to compile and push images without needing Docker-in-Docker or root permissions.
+5. **In-Cluster Dynamic Builds**: Woodpecker uses ephemeral Kubernetes Pods running **Kaniko** to compile and push images without needing Docker-in-Docker or root permissions.
 
 ---
 
@@ -93,6 +91,28 @@ Set environment variables in `~/.bashrc`:
 export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/podman/podman.sock"
 export DOCKER_SOCK="$XDG_RUNTIME_DIR/podman/podman.sock"
 ```
+
+### Step 2.4: Host Tuning for Low-Spec Machines
+A 16 GiB laptop running eleven services plus CI needs compressed swap and
+thermal management. On such a host, run once with root:
+
+```bash
+sudo ./scripts/host-tuning.sh
+```
+
+The script configures zram (lz4, half of RAM capped at 8 GiB), sets
+`vm.swappiness=100` and `vm.page-cluster=0` for zram, enables `thermald`, and
+reports the memory channel layout. It is idempotent.
+
+Verify:
+```bash
+swapon --show
+zramctl
+sysctl vm.swappiness vm.page-cluster
+```
+
+Skip this step on a high-memory machine. See
+[PERFORMANCE_TUNING.md](PERFORMANCE_TUNING.md) for the full rationale.
 
 ---
 
@@ -195,16 +215,51 @@ ports:
   - port: 443:443
     nodeFilters:
       - loadbalancer
+  - port: 5432:5432
+    nodeFilters:
+      - loadbalancer
 registries:
   use:
     - k3d-dev-registry:5000
+volumes:
+  - volume: /run/user/1000/podman:/run/podman
+    nodeFilters:
+      - server:0
 options:
   k3s:
     extraArgs:
       - arg: "--kubelet-arg=feature-gates=KubeletInUserNamespace=true"
         nodeFilters:
           - server:0
+      - arg: "--kubelet-arg=container-log-max-size=10Mi"
+        nodeFilters:
+          - server:0
+      - arg: "--kubelet-arg=container-log-max-files=2"
+        nodeFilters:
+          - server:0
+      - arg: "--kubelet-arg=eviction-hard=memory.available<1Gi,nodefs.available<10%,nodefs.inodesFree<5%"
+        nodeFilters:
+          - server:0
+      - arg: "--kubelet-arg=image-gc-high-threshold=80"
+        nodeFilters:
+          - server:0
+      - arg: "--kubelet-arg=image-gc-low-threshold=60"
+        nodeFilters:
+          - server:0
+      - arg: "--kubelet-arg=system-reserved=cpu=500m,memory=1Gi"
+        nodeFilters:
+          - server:0
+      - arg: "--kubelet-arg=kube-reserved=cpu=500m,memory=512Mi"
+        nodeFilters:
+          - server:0
 ```
+
+> [!NOTE]
+> The arguments after `KubeletInUserNamespace` are low-spec tuning for a 16 GiB
+> host: bounded container logs, early eviction, image GC, and 1.5 GiB reserved
+> for the OS and k3s. `k3d-config.macos.yaml` intentionally omits them. See
+> [PERFORMANCE_TUNING.md](PERFORMANCE_TUNING.md).
+
 
 ### Step 5.3: Start Cluster
 ```bash
@@ -299,7 +354,7 @@ helm repo update
 ```
 
 Configuration (`helm/woodpecker/values.yaml`):
-Woodpecker Server connects to Gitea via OAuth2 and uses the Kubernetes backend to execute pipeline steps dynamically inside isolated Pods.
+Woodpecker Server connects to Gitea via OAuth2 and uses the Kubernetes backend to execute pipeline steps dynamically inside isolated Pods. The chart pins server and agent to `v3.21.0`; keep both tags equal so the agent protocol matches the server.
 
 Deploy & configure:
 ```bash
@@ -307,6 +362,17 @@ make deploy-woodpecker-rbac
 make setup-gitea-woodpecker
 make deploy-woodpecker
 ```
+
+After deploy, activate each repository once in the Woodpecker UI
+(`https://woodpecker.localhost/repos`). `make setup-gitea-woodpecker` seeds the
+Gitea repository and pipeline file but does not activate the repository in
+Woodpecker.
+
+> [!NOTE]
+> The backend pipeline patches the upstream Dockerfile to disable the Kotlin
+> compiler daemon. Kaniko fails its snapshot otherwise, because the daemon
+> deletes a `*.run` lockfile between the directory scan and the hash. See
+> [PERFORMANCE_TUNING.md](PERFORMANCE_TUNING.md) §5.
 
 ---
 
@@ -506,10 +572,10 @@ When deploying microservices to this lab:
      ```
    - Spring Boot dynamically binds properties from both Consul KV and Vault at startup with zero configuration in Git.
    - Expose REST API, OpenAPI docs, Swagger UI, and Actuator health probes cleanly via Ingress under `ilmiya.localhost` (`/api`, `/swagger-ui`, `/api-docs`, `/actuator`).
-4. **Integration Testing with Testcontainers in Jenkins Agent Pods**:
+4. **Integration Testing with Testcontainers in Woodpecker Agent Pods**:
    Java Spring Boot microservices utilizing Testcontainers (e.g. `testcontainers-postgresql`) require access to a container engine:
    - **On GitHub Actions**: Docker is natively available out of the box.
-   - **On Kubernetes Jenkins Agents**: Add a `docker:dind` sidecar to the pod template with `securityContext.privileged: true` or mount the host Podman/Docker socket:
+   - **On Woodpecker Kubernetes Agents**: Add a `docker:dind` sidecar to the pod spec with `securityContext.privileged: true`, or mount the host Podman/Docker socket (rootless Podman cannot run privileged sidecars):
      ```yaml
      spec:
        containers:
@@ -552,9 +618,21 @@ When deploying microservices to this lab:
 - **Symptom**: `failed calling webhook consul-connect-injector.consul.hashicorp.com: no endpoints available`
 - **Fix**: Set `connectInject.enabled: false` in `helm/consul/values.yaml` and delete any stale `mutatingwebhookconfiguration`.
 
-### 4. Jenkins Init Container OOM Stalls
-- **Symptom**: Jenkins init container hangs downloading plugins with JVM heap 99% full.
-- **Fix**: Provide `initContainerResources` (2GB limit) and set `initContainerEnv` `JAVA_OPTS: "-Xmx1024m"`, with `installLatestPlugins: false`.
+### 4. Node Flaps Between `Ready` and `EOF` After a Cluster Start
+- **Symptom**: `kubectl` alternates between `Ready` and `Unable to connect to the server: EOF`, or `connection refused` on `:6443`.
+- **Cause**: The k3d load balancer and server port-forward come up out of order after a raw `k3d cluster start`.
+- **Fix**:
+  ```bash
+  k3d cluster stop dev-cluster
+  k3d cluster start dev-cluster
+  kubectl wait --for=condition=Ready node --all --timeout=180s
+  ```
+  PVC data is preserved. See [PERFORMANCE_TUNING.md](PERFORMANCE_TUNING.md) §8.
+
+### 5. PostgreSQL OOM-Killed on Cold Start
+- **Symptom**: `postgres-0` exits with code 137 while all services boot together.
+- **Cause**: No zram, a full 512 MiB swap file, and `vm.swappiness=100` on a 16 GiB host.
+- **Fix**: Run `sudo ./scripts/host-tuning.sh`, then restart the cluster. The kubelet `eviction-hard` threshold in `k3d-config.yaml` makes the node shed load before it OOMs.
 
 ---
 

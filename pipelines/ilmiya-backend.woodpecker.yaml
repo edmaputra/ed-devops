@@ -172,7 +172,7 @@ steps:
           echo "==> Deployment found. Triggering rollout restart for ilmiya-backend..."
           kubectl rollout restart deployment/ilmiya-backend
         fi
-      - kubectl rollout status deployment/ilmiya-backend --timeout=180s
+      - kubectl rollout status deployment/ilmiya-backend --timeout=300s
       - echo "[OK] Deployment rollout succeeded."
     backend_options:
       kubernetes:
